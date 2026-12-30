@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>iPod Transfer</title>
+<meta name="viewport" content="width=device-width">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='7' y='2' width='18' height='28' rx='4' fill='%23c2410c'/><rect x='10' y='6' width='12' height='16' rx='1' fill='white'/><circle cx='16' cy='26' r='1.8' fill='white'/></svg>">
+<style>
+:root{--bg:#f7f6f3;--panel:#fff;--ink:#1f1d1a;--dim:#6b665e;--line:#e2dfd8;--hot:#c2410c;--hot-ink:#fff;--sel:#fdf0e8;--bad:#b42318;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#1a1917;--panel:#242320;--ink:#f0ede7;--dim:#a59f94;--line:#3a3833;--hot:#f08a4b;--hot-ink:#1f1208;--sel:#35291f;--bad:#ff8a7a;color-scheme:dark}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:7px 14px;cursor:pointer;white-space:nowrap}
+button:hover:not(:disabled){border-color:var(--dim)}button:disabled{opacity:.5;cursor:default}
+button.main{background:var(--hot);color:var(--hot-ink);border-color:var(--hot);font-weight:600}
+:focus-visible{outline:2px solid var(--hot);outline-offset:2px}
+input[type=text],input[type=search],select{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px;min-width:0}
+input[type=checkbox]{accent-color:var(--hot);width:16px;height:16px;margin:0}
+header{display:flex;gap:12px;align-items:center;padding:14px 20px}
+header h1{font-size:18px;margin:0;font-weight:600}header p{margin:0;color:var(--dim)}
+header .grow{flex:1}#q{width:220px}
+main{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;background:var(--panel);border-block:1px solid var(--line)}
+#welcome{margin:auto;max-width:500px;padding:24px}
+#welcome h2{font-size:22px;margin:0 0 8px;font-weight:600}#welcome ol{padding-left:20px;margin:12px 0 18px}#welcome li{margin:7px 0}
+.warn{border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin:0 0 18px;background:var(--bg)}
+.err{color:var(--bad);margin:0 0 12px;font-weight:600}
+.r{display:grid;grid-template-columns:44px minmax(0,3fr) minmax(0,2fr) minmax(0,2fr) 60px 74px;align-items:center;height:34px;padding-right:12px}
+.r>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 8px}.r>:first-child{padding:0 0 0 20px;display:flex}
+.r>:nth-child(n+5){text-align:right;font-variant-numeric:tabular-nums;color:var(--dim)}
+#head{border-bottom:1px solid var(--line);flex:none}
+#head button{border:0;background:none;color:var(--dim);text-align:left;border-radius:0;padding:6px 8px}#head button:nth-child(n+5){text-align:right}#head button:hover{color:var(--ink)}
+#list{flex:1;overflow-y:scroll;position:relative}#pad{position:relative}
+#pad .r{position:absolute;left:0;right:0;cursor:default}#pad .r:hover{background:var(--bg)}#pad .r.on{background:var(--sel)}
+.lock{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:0 5px;margin-left:6px}
+#none{padding:40px;text-align:center;color:var(--dim)}
+footer{padding:14px 20px;display:flex;flex-direction:column;gap:10px}
+.row{display:flex;gap:10px;align-items:center}.row label{color:var(--dim);white-space:nowrap}#folder{flex:1}
+#count{flex:1;color:var(--dim)}
+.bar{height:8px;border-radius:4px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--hot)}
+#result p{margin:0}#result details{margin-top:6px}#result ul{margin:6px 0 0;padding-left:18px;max-height:110px;overflow:auto}
+</style></head><body>
+<header><div><h1 id="name">iPod Transfer</h1><p id="sub">Copies music from your iPod to this PC</p></div><span class="grow"></span>
+<input id="q" type="search" placeholder="Search songs" aria-label="Search songs" hidden><button id="rescan" hidden>Refresh</button><button id="quit">Close app</button></header>
+<main>
+<section id="welcome">
+ <h2 id="wt">Connect your iPod</h2><p class="err" id="werr" role="alert" hidden></p>
+ <ol id="steps"></ol>
+ <p class="warn"><b>If iTunes offers to erase or sync the iPod, choose Cancel.</b> Syncing with a different library can remove the music that's on it.</p>
+ <details id="det" hidden style="margin:0 0 18px"><summary>Technical details</summary><pre id="dtext" style="white-space:pre-wrap;user-select:text;font:12px/1.5 Consolas,monospace;margin:8px 0"></pre><button id="dcopy">Copy details</button></details>
+ <button class="main" id="find">Find my iPod</button>
+ <div id="scanbar" hidden><p id="scantext" role="status">Connecting…</p><div class="bar"><i></i></div></div>
+</section>
+<div id="head" class="r" hidden><span><input type="checkbox" id="all" aria-label="Select all shown songs"></span><button data-k="title">Title</button><button data-k="artist">Artist</button><button data-k="album">Album</button><button data-k="seconds">Time</button><button data-k="size">Size</button></div>
+<div id="list" hidden tabindex="0" aria-label="Songs"><div id="pad"></div><p id="none" hidden></p></div>
+</main>
+<footer id="foot" hidden>
+ <div class="row" id="opts"><label for="folder">Save to</label><input id="folder" type="text" spellcheck="false"><button id="browse">Browse…</button>
+ <select id="layout" aria-label="How to organize the files"><option value="folders">Artist and album folders</option><option value="flat">One folder, "Artist - Title"</option></select></div>
+ <div id="result" role="status" hidden></div>
+ <div id="prog" hidden><p id="ptext" style="margin:0 0 6px"></p><div class="bar"><i></i></div></div>
+ <div class="row"><span id="count"></span><button id="show" hidden>Open folder</button><button id="stop" hidden>Stop</button><button class="main" id="go">Copy</button></div>
+</footer>
+<script>
+const $=i=>document.getElementById(i),T=new URLSearchParams(location.search).get('t');
+const api=(p,b)=>fetch('/api/'+p,{method:b===undefined?'GET':'POST',headers:{'X-Token':T},body:b===undefined?undefined:JSON.stringify(b)});
+let songs=[],view=[],sel=new Set,st={},lib=0,sort={k:'',d:1},misses=0,last='';
+const H=34;
+const STEPS={
+ 'no-itunes':['Open iTunes','iTunes is what lets this PC talk to an iPod, so it has to stay open while you copy.',['Open <b>iTunes</b> on this PC and leave it running.','Plug the iPod in with its USB cable and unlock it.','If the iPod asks, tap <b>Trust</b> and enter its passcode.']],
+ 'no-device':['Plug in your iPod','',['Connect the iPod with its USB cable. Try another port or cable if nothing happens.','Unlock it so the Home Screen is showing.','Check that it appears in <b>iTunes</b>, then try again here.']],
+ 'trust':['Tap Trust on the iPod','',['Unlock the iPod and tap <b>Trust</b> when it asks about this computer.','If nothing appears, unplug it and plug it back in with iTunes open.','In iTunes, click <b>Continue</b> if it asks for access.']],
+ 'locked':['Unlock the iPod','',['Enter the passcode so the Home Screen is showing.','Keep it unlocked until the song list appears.']],
+ 'other':['Something went wrong','',['Unplug the iPod and plug it back in.','Unlock it, and make sure it appears in <b>iTunes</b>.','Try again.']],
+ '':['Connect your iPod','',['Open <b>iTunes</b> on this PC and leave it running.','Plug the iPod in with its USB cable and unlock it.','If the iPod asks, tap <b>Trust</b> and enter its passcode.']]};
+const mb=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':(n/1e6).toFixed(n<1e7?1:0)+' MB';
+const tm=s=>s?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'';
+const songsN=n=>n.toLocaleString()+(n===1?' song':' songs');
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
+function filter(){
+ const w=$('q').value.toLowerCase().split(/\s+/).filter(Boolean);
+ view=songs.filter(s=>{const h=(s.title+' '+s.artist+' '+s.albumArtist+' '+s.album).toLowerCase();return w.every(x=>h.includes(x))});
+ if(sort.k)view.sort((a,b)=>sort.d*(typeof a[sort.k]==='number'?a[sort.k]-b[sort.k]:a[sort.k].localeCompare(b[sort.k],undefined,{numeric:true})));
+ $('list').scrollTop=0;draw()}
+function draw(){
+ const L=$('list'),pad=$('pad'),a=Math.max(0,Math.floor(L.scrollTop/H)-5),b=Math.min(view.length,a+Math.ceil(L.clientHeight/H)+10);
+ pad.style.height=view.length*H+'px';$('head').style.paddingRight=12+L.offsetWidth-L.clientWidth+'px';
+ const f=document.createDocumentFragment();
+ for(let i=a;i<b;i++){const s=view[i],r=el('label','r'+(sel.has(s.id)?' on':''));r.style.top=i*H+'px';
+  const c=el('span'),k=el('input');k.type='checkbox';k.checked=sel.has(s.id);k.dataset.id=s.id;k.setAttribute('aria-label',s.title);c.append(k);
+  const t=el('span','',s.title);t.title=s.title;if(s.protected){const x=el('span','lock','Protected');x.title='Copy-protected: only plays in iTunes signed in to the account that got it';t.append(x)}
+  r.append(c,t,el('span','',s.artist),el('span','',s.album),el('span','',tm(s.seconds)),el('span','',mb(s.size)));f.append(r)}
+ pad.replaceChildren(f);
+ $('none').hidden=view.length>0;$('none').textContent=songs.length?'No songs match your search.':'No songs are stored on this iPod. Music that only streams, or was never downloaded, can\'t be copied.';
+ count()}
+function count(){
+ let n=0,z=0;for(const s of songs)if(sel.has(s.id)){n++;z+=s.size}
+ let v=0;for(const s of view)if(sel.has(s.id))v++;
+ $('all').checked=v>0&&v===view.length;$('all').indeterminate=v>0&&v<view.length;
+ const p=songs.filter(s=>s.protected&&!sel.has(s.id)).length;
+ $('count').textContent=n?`${songsN(n)} selected, ${mb(z)}`:'No songs selected';
+ if(p)$('count').textContent+=`. ${p} protected left out`;
+ $('go').textContent=n?'Copy '+songsN(n):'Copy';$('go').disabled=!n}
+$('pad').onchange=e=>{const id=+e.target.dataset.id;e.target.checked?sel.add(id):sel.delete(id);e.target.closest('.r').classList.toggle('on',e.target.checked);count()};
+$('all').onchange=e=>{for(const s of view)e.target.checked?sel.add(s.id):sel.delete(s.id);draw()};
+$('list').onscroll=draw;onresize=()=>songs.length&&draw();$('q').oninput=filter;
+$('head').onclick=e=>{const k=e.target.dataset.k;if(!k)return;sort={k,d:sort.k===k?-sort.d:1};filter()};
+const scan=()=>{api('scan',{}).then(tick)};$('find').onclick=scan;$('rescan').onclick=scan;
+$('stop').onclick=()=>{$('stop').disabled=true;api('cancel',{})};$('show').onclick=()=>api('open',{});
+$('dcopy').onclick=()=>navigator.clipboard.writeText($('dtext').textContent).then(()=>{$('dcopy').textContent='Copied';setTimeout(()=>$('dcopy').textContent='Copy details',1500)});
+$('quit').onclick=async()=>{if(st.phase==='copying'&&!confirm('Stop copying and close?'))return;await api('quit',{}).catch(()=>{});gone();window.close()};
+$('browse').onclick=async()=>{$('browse').disabled=true;try{const f=(await(await api('browse',{})).json()).folder;if(f)$('folder').value=f}finally{$('browse').disabled=false}};
+$('go').onclick=async()=>{const r=await api('copy',{ids:songs.filter(s=>sel.has(s.id)).map(s=>s.id),folder:$('folder').value.trim(),layout:$('layout').value});
+ if(!r.ok){$('result').hidden=false;$('result').replaceChildren(el('p','err',await r.text()));return}
+ try{localStorage.folder=$('folder').value}catch{}last='';tick()};
+function gone(){misses=99;document.body.innerHTML='<section style="margin:auto;text-align:center"><h2>iPod Transfer is closed</h2><p>You can close this window. Open the app again to copy more songs.</p></section>'}
+function render(){
+ const busy=st.phase==='scanning',cp=st.phase==='copying',have=lib>0&&!busy&&(st.phase!=='idle');
+ $('welcome').hidden=have;for(const i of['head','list','foot','q','rescan'])$(i).hidden=!have;
+ $('rescan').disabled=cp;$('name').textContent=st.device||'iPod Transfer';
+ $('sub').textContent=have?songsN(songs.length)+' on this iPod'+(st.os?' (iOS '+st.os+')':''):'Copies music from your iPod to this PC';
+ if(!have){const[h,,s]=STEPS[st.errorCode]||STEPS.other;$('wt').textContent=busy?'Reading your iPod':h;
+  $('werr').hidden=busy||!st.error;$('werr').textContent=st.error;$('steps').hidden=busy;$('det').hidden=busy||!st.error;$('dtext').textContent=st.details||'';$('steps').innerHTML=s.map(x=>'<li>'+x+'</li>').join('');
+  $('find').hidden=busy;$('find').textContent=st.error?'Try again':'Find my iPod';$('scanbar').hidden=!busy;
+  $('scantext').textContent=st.total?`Reading song ${st.done.toLocaleString()} of ${st.total.toLocaleString()}`:'Connecting. Keep the iPod unlocked.';
+  $('scanbar').querySelector('i').style.width=(st.total?100*st.done/st.total:3)+'%';return}
+ for(const i of['folder','browse','layout'])$(i).disabled=cp;
+ $('prog').hidden=!cp;$('stop').hidden=!cp;$('go').hidden=cp;if(!cp)$('stop').disabled=false;
+ if(cp){$('ptext').textContent=`Copying ${Math.min(st.done+1,st.total).toLocaleString()} of ${st.total.toLocaleString()}: ${st.current}`;$('prog').querySelector('i').style.width=(st.allBytes?100*st.bytes/st.allBytes:0)+'%'}
+ const R=$('result');$('show').hidden=!(st.finished&&(st.copied||st.skipped));
+ if(cp){R.hidden=true}else if(st.finished){R.hidden=false;R.replaceChildren();
+  if(st.error)R.append(el('p','err',st.error+(st.errorCode!=='other'?' Fix that, then press Copy again to pick up where it stopped.':'')));
+  const b=[];if(st.copied||st.finished==='done')b.push(songsN(st.copied)+' copied');if(st.skipped)b.push(songsN(st.skipped)+' already there');if(st.failed.length)b.push(songsN(st.failed.length)+' couldn\'t be copied');
+  R.append(el('p','',({done:'Finished: ',cancelled:'Stopped: ',stopped:'Interrupted: '})[st.finished]+(b.join(', ')||'nothing copied')+'.'));
+  if(st.failed.length){const d=el('details'),u=el('ul');d.append(el('summary','','See which songs'),u);for(const f of st.failed)u.append(el('li','',f.title+': '+f.reason));R.append(d)}
+ }else if(!R.querySelector('.err'))R.hidden=true;
+}
+async function tick(){
+ if(misses>5)return;
+ try{const t=await(await api('state')).json();misses=0;
+  if(t.library!==lib&&t.phase!=='scanning'){songs=await(await api('songs')).json();lib=t.library;sel=new Set(songs.filter(s=>!s.protected).map(s=>s.id));st=t;render();filter()}
+  st=t;const j=JSON.stringify(t);if(j!==last){last=j;const was=$('list').hidden;render();if(was&&!$('list').hidden)draw()}
+ }catch(e){if(++misses>5)gone()}}
+let f="%DEFAULT_FOLDER%";try{f=localStorage.folder||f}catch{}$('folder').value=f;
+render();tick();setInterval(tick,700);
+</script></body></html>
